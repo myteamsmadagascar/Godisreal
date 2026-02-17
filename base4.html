@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CRM — Base</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<style>
+body{font-family:Arial;margin:0;background:#f4f6fb}
+header{background:#fff;padding:10px;border-bottom:1px solid #ccc;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wrap{max-width:1600px;margin:auto;padding:12px}
+.card{background:#fff;border:1px solid #ccc;border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input,select,textarea{padding:9px;font-size:14px}
+textarea{width:100%;min-height:70px}
+.btn{border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer}
+.btn-primary{background:#0b57d0;color:#fff;border-color:#0b57d0}
+.btn-danger{background:#ef4444;color:#fff;border-color:#ef4444}
+.hidden{display:none}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid #e5e7eb;padding:6px}
+th{background:#f1f5ff}
+.bases-menu{display:flex;gap:6px;flex-wrap:wrap}
+.bases-menu button.active{background:#0b57d0;color:#fff}
+</style>
+</head>
+
+<body>
+
+<header>
+  <b id="titleBase"></b>
+
+  <div class="bases-menu">
+    <button onclick="go('index.html')">Index</button>
+    <button onclick="go('base.html')">Base</button>
+    <button onclick="go('base1.html')">Base 1</button>
+    <button onclick="go('base2.html')">Base 2</button>
+    <button onclick="go('base3.html')">Base 3</button>
+    <button onclick="go('base4.html')">Base 4</button>
+    <button onclick="go('base5.html')">Base 5</button>
+    <button onclick="go('base6.html')">Base 6</button>
+  </div>
+
+  <button onclick="go('reporting.html')">📊 Reporting</button>
+</header>
+
+<div class="wrap">
+
+<div class="card row">
+  <button class="btn-primary" onclick="openForm()">➕ Ajouter</button>
+  <button class="btn" onclick="openImport()">📥 Import</button>
+  <button class="btn" onclick="exportCSV()">📤 Export</button>
+  <button class="btn-danger" onclick="deleteAll()">🗑 Tout supprimer</button>
+</div>
+
+<div class="card">
+<table>
+<thead>
+<tr>
+<th>Nom</th><th>Prénom</th><th>Adresse</th><th>Ville</th><th>CP</th>
+<th>Fixe</th><th>Mobile</th><th>RDV</th><th>Rappel</th>
+<th>Statut</th><th>Réponse 1</th><th>Réponse 2</th><th>Commentaire</th><th></th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
+import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, getDocs, query, limit } 
+from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+
+/* 🔴 À MODIFIER SELON LA BASE */
+const BASE_NUMBER = 3; 
+const COLLECTION_NAME = "crm_base" + BASE_NUMBER;
+/* 🔴 FIN */
+
+document.getElementById("titleBase").textContent = "📁 CRM — BASE " + BASE_NUMBER;
+
+const app = initializeApp({
+  apiKey: "AIzaSyA-G8P5NokxI6ZaIOMroQrH4x8mp_Q2dgg",
+  authDomain: "axokit-crm-ecoles-e56ab.firebaseapp.com",
+  projectId: "axokit-crm-ecoles-e56ab"
+});
+const db = getFirestore(app);
+const colRef = collection(db, COLLECTION_NAME);
+
+const FIELDS=["nom","prenom","adresse","ville","cp","fixe","mobile","rdv","rappel","statut","rep1","rep2","commentaire"];
+let ALL=[];
+
+onSnapshot(colRef,s=>{
+  ALL=s.docs.map(d=>({id:d.id,...d.data()}));
+  render();
+});
+
+function render(){
+  tbody.innerHTML="";
+  ALL.forEach(x=>{
+    tbody.innerHTML+=`
+    <tr>
+      ${FIELDS.map(f=>`<td>${x[f]||""}</td>`).join("")}
+      <td><button onclick="del('${x.id}')">🗑</button></td>
+    </tr>`;
+  });
+}
+
+window.del=async id=>{
+  if(confirm("Supprimer ?")) await deleteDoc(doc(db,colRef.id,id));
+};
+
+window.deleteAll=async()=>{
+  if(prompt("Mot de passe")!=="admin2026") return;
+  while(true){
+    const snap=await getDocs(query(colRef,limit(500)));
+    if(snap.empty) break;
+    for(const d of snap.docs) await deleteDoc(doc(db,colRef.id,d.id));
+  }
+  alert("Base vidée");
+};
+
+window.exportCSV=()=>{
+  let csv=FIELDS.join(";")+"\n";
+  ALL.forEach(x=>csv+=FIELDS.map(f=>`"${x[f]||""}"`).join(";")+"\n");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download="base"+BASE_NUMBER+".csv";
+  a.click();
+};
+
+window.go=p=>location.href=p;
+</script>
+</body>
+</html>

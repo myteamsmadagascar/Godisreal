@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CRM Base</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<style>
+body{font-family:Arial;margin:0;background:#f4f6fb}
+header{background:#fff;padding:10px;border-bottom:1px solid #ccc}
+.wrap{max-width:1400px;margin:auto;padding:12px}
+button,input,select,textarea{padding:8px;font-size:14px}
+.btn{border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer}
+.btn-primary{background:#0b57d0;color:#fff;border-color:#0b57d0}
+.btn-danger{background:#ef4444;color:#fff;border-color:#ef4444}
+.hidden{display:none}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid #ddd;padding:6px}
+th{background:#eef3ff}
+.menu{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+</style>
+</head>
+
+<body>
+
+<header>
+  <b id="title"></b>
+  <div class="menu">
+    <button onclick="go('index.html')">Index</button>
+    <button onclick="go('base2.html')">Base 2</button>
+    <button onclick="go('base3.html')">Base 3</button>
+    <button onclick="go('base4.html')">Base 4</button>
+    <button onclick="go('base5.html')">Base 5</button>
+    <button onclick="go('base6.html')">Base 6</button>
+    <button onclick="go('reporting.html')">Reporting</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+<div>
+  <button class="btn-primary" onclick="openForm()">➕ Ajouter</button>
+  <button class="btn" onclick="openImport()">📥 Import</button>
+  <button class="btn" onclick="exportCSV()">📤 Export</button>
+  <button class="btn-danger" onclick="deleteAll()">🗑 Tout supprimer</button>
+</div>
+
+<br>
+
+<table>
+<thead>
+<tr>
+<th>Nom</th><th>Prénom</th><th>Mobile</th><th>Ville</th>
+<th>Statut</th><th>Commentaire</th><th></th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+
+<!-- FORM -->
+<div id="form" class="hidden">
+<h3>Ajouter / Modifier</h3>
+<input id="f_nom" placeholder="Nom">
+<input id="f_prenom" placeholder="Prénom">
+<input id="f_mobile" placeholder="Mobile">
+<input id="f_ville" placeholder="Ville">
+<select id="f_statut">
+<option>À appeler</option>
+<option>RDV</option>
+<option>À rappeler</option>
+<option>Refus</option>
+</select>
+<textarea id="f_commentaire" placeholder="Commentaire"></textarea><br>
+<button class="btn-primary" onclick="save()">Enregistrer</button>
+<button onclick="closeForm()">Annuler</button>
+</div>
+
+<!-- IMPORT -->
+<div id="import" class="hidden">
+<h3>Import CSV / TXT / XLS</h3>
+<input type="file" id="file"><br><br>
+<button onclick="loadFile()">Charger</button>
+<button onclick="doImport()">Valider import</button>
+</div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, deleteDoc, updateDoc, doc,
+  onSnapshot, serverTimestamp, getDocs, query, limit
+} from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+
+/* 🔴 ICI TU CHANGES LE NUMÉRO */
+const BASE_NUMBER = 3;
+const COLLECTION = "crm_base" + BASE_NUMBER;
+/* 🔴 */
+
+document.getElementById("title").textContent = "📁 CRM — BASE " + BASE_NUMBER;
+
+const app = initializeApp({
+  apiKey: "AIzaSyA-G8P5NokxI6ZaIOMroQrH4x8mp_Q2dgg",
+  authDomain: "axokit-crm-ecoles-e56ab.firebaseapp.com",
+  projectId: "axokit-crm-ecoles-e56ab"
+});
+const db = getFirestore(app);
+const colRef = collection(db, COLLECTION);
+
+let DATA=[], EDIT=null, IMPORT_ROWS=[];
+
+/* LIVE */
+onSnapshot(colRef,s=>{
+  DATA=s.docs.map(d=>({id:d.id,...d.data()}));
+  render();
+});
+
+function render(){
+  tbody.innerHTML="";
+  DATA.forEach(x=>{
+    tbody.innerHTML+=`
+    <tr>
+      <td>${x.nom||""}</td>
+      <td>${x.prenom||""}</td>
+      <td>${x.mobile||""}</td>
+      <td>${x.ville||""}</td>
+      <td>${x.statut||""}</td>
+      <td>${x.commentaire||""}</td>
+      <td>
+        <button onclick="edit('${x.id}')">✏️</button>
+        <button onclick="del('${x.id}')">🗑</button>
+      </td>
+    </tr>`;
+  });
+}
+
+/* FORM */
+window.openForm=()=>{EDIT=null; form.classList.remove("hidden");}
+window.closeForm=()=>form.classList.add("hidden");
+
+window.edit=id=>{
+  const x=DATA.find(d=>d.id===id);
+  EDIT=id;
+  f_nom.value=x.nom||"";
+  f_prenom.value=x.prenom||"";
+  f_mobile.value=x.mobile||"";
+  f_ville.value=x.ville||"";
+  f_statut.value=x.statut||"À appeler";
+  f_commentaire.value=x.commentaire||"";
+  openForm();
+};
+
+window.save=async()=>{
+  const o={
+    nom:f_nom.value, prenom:f_prenom.value,
+    mobile:f_mobile.value, ville:f_ville.value,
+    statut:f_statut.value, commentaire:f_commentaire.value,
+    updatedAt:serverTimestamp()
+  };
+  if(EDIT) await updateDoc(doc(db,colRef.id,EDIT),o);
+  else await addDoc(colRef,{...o,createdAt:serverTimestamp()});
+  closeForm();
+};
+
+window.del=async id=>{
+  if(confirm("Supprimer ?")) await deleteDoc(doc(db,colRef.id,id));
+};
+
+/* IMPORT */
+window.openImport=()=>import.classList.remove("hidden");
+
+window.loadFile=async()=>{
+  const f=file.files[0]; if(!f) return;
+  if(f.name.endsWith(".xls")||f.name.endsWith(".xlsx")){
+    const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
+    IMPORT_ROWS=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+  }else{
+    const txt=await f.text();
+    const sep=txt.includes(";")?";":",";
+    const [h,...l]=txt.split(/\r?\n/);
+    const heads=h.split(sep);
+    IMPORT_ROWS=l.filter(Boolean).map(r=>{
+      const o={}; r.split(sep).forEach((v,i)=>o[heads[i]]=v); return o;
+    });
+  }
+  alert("Fichier chargé : "+IMPORT_ROWS.length);
+};
+
+window.doImport=async()=>{
+  for(const r of IMPORT_ROWS){
+    await addDoc(colRef,{
+      nom:r.nom||"", prenom:r.prenom||"", mobile:r.mobile||"",
+      ville:r.ville||"", statut:r.statut||"À appeler",
+      commentaire:r.commentaire||"", createdAt:serverTimestamp()
+    });
+  }
+  alert("Import terminé");
+  import.classList.add("hidden");
+};
+
+/* EXPORT */
+window.exportCSV=()=>{
+  let csv="nom;prenom;mobile;ville;statut;commentaire\n";
+  DATA.forEach(x=>{
+    csv+=`${x.nom||""};${x.prenom||""};${x.mobile||""};${x.ville||""};${x.statut||""};${x.commentaire||""}\n`;
+  });
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download="base"+BASE_NUMBER+".csv"; a.click();
+};
+
+/* DELETE ALL */
+window.deleteAll=async()=>{
+  if(prompt("Mot de passe")!=="admin2026") return;
+  while(true){
+    const snap=await getDocs(query(colRef,limit(500)));
+    if(snap.empty) break;
+    for(const d of snap.docs) await deleteDoc(doc(db,colRef.id,d.id));
+  }
+  alert("Base vidée");
+};
+
+window.go=p=>location.href=p;
+</script>
+</body>
+</html>

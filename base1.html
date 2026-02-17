@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CRM – Base 1</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body{font-family:Arial;margin:0;background:#f4f6fb}
+header{background:#fff;padding:12px;border-bottom:1px solid #ccc;font-weight:bold;display:flex;gap:8px;align-items:center}
+.wrap{max-width:1400px;margin:auto;padding:12px}
+.card{background:#fff;border:1px solid #ccc;border-radius:8px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input,select,textarea{padding:8px;font-size:14px}
+textarea{min-height:70px;width:100%}
+.btn{border:1px solid #ccc;background:#fff;border-radius:8px;cursor:pointer}
+.btn.primary{background:#0b57d0;color:#fff;border-color:#0b57d0}
+.btn.danger{background:#ef4444;color:#fff;border-color:#ef4444}
+.btn.small{padding:6px 8px;font-size:13px}
+.hidden{display:none}
+.small{font-size:12px;color:#555}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid #ddd;padding:6px;vertical-align:top}
+th{background:#f1f3f7;position:sticky;top:0}
+.tableWrap{max-height:60vh;overflow:auto;border:1px solid #ddd;border-radius:8px}
+</style>
+</head>
+
+<body>
+
+<header>
+   CRM – Base 1
+  <button class="btn small" onclick="location.href='index.html'"> Retour</button>
+  <button class="btn small" onclick="location.href='reporting.html'"> Reporting</button>
+</header>
+
+<div class="wrap">
+
+<!-- ACTIONS -->
+<div class="card row">
+  <button class="btn primary" onclick="openForm()"> Nouveau</button>
+  <button class="btn" onclick="toggleImport()"> Import (mapping)</button>
+  <button class="btn" onclick="exportCSV()"> Export CSV</button>
+  <button class="btn" onclick="deleteSelected()"> Supprimer sélection</button>
+  <button class="btn danger" onclick="deleteAll()"> Tout supprimer</button>
+  <span class="small">Affichés : <b id="count">0</b></span>
+</div>
+
+<!-- TABLE -->
+<div class="card">
+  <div class="tableWrap">
+    <table>
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="cbAll"></th>
+          <th>Nom</th>
+          <th>Prénom</th>
+          <th>Adresse</th>
+          <th>Fixe</th>
+          <th>Mobile</th>
+          <th>RDV le</th>
+          <th>À rappeler le</th>
+          <th>Statut</th>
+          <th>Réponse 1</th>
+          <th>Réponse 2</th>
+          <th>Commentaire</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="13" class="small">Chargement…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- FORM -->
+<div id="formCard" class="card hidden">
+  <b id="formTitle">Nouveau</b>
+  <div class="grid" style="margin-top:8px">
+    <input id="f_nom" placeholder="Nom">
+    <input id="f_prenom" placeholder="Prénom">
+    <input id="f_adresse" placeholder="Adresse">
+    <input id="f_fixe" placeholder="Fixe">
+    <input id="f_mobile" placeholder="Mobile">
+    <input id="f_rdv" type="date">
+    <input id="f_rappeler" type="date">
+    <select id="f_statut">
+      <option>RDV</option><option>À rappeler</option><option>Non joint</option><option>Refus</option>
+    </select>
+    <input id="f_r1" placeholder="Réponse 1">
+    <input id="f_r2" placeholder="Réponse 2">
+  </div>
+  <textarea id="f_comment" placeholder="Commentaire"></textarea>
+  <div class="row">
+    <button class="btn primary" onclick="save()"> Enregistrer</button>
+    <button class="btn" onclick="closeForm()">Annuler</button>
+  </div>
+</div>
+
+<!-- IMPORT -->
+<div id="importCard" class="card hidden">
+  <b>Import CSV / TXT avec mapping</b>
+  <div class="row">
+    <input type="file" id="file" accept=".csv,.txt">
+    <button class="btn" onclick="prepareImport()">Préparer</button>
+  </div>
+  <div id="mapping" class="grid"></div>
+  <div class="row">
+    <input id="batch" type="number" value="500">
+    <button class="btn primary" onclick="validateImport()">Valider import</button>
+  </div>
+  <div id="progress" class="small"></div>
+</div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, updateDoc, deleteDoc, doc,
+  onSnapshot, serverTimestamp, getDocs, query, limit
+} from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+
+/*  BASE INDÉPENDANTE (À CHANGER POUR BASE 2  5) */
+const BASE_ID = "BASE_1";
+
+/*  FIREBASE CONFIG */
+const firebaseConfig = {
+  apiKey: "AIzaSyA-G8P5NokxI6ZaIOMroQrH4x8mp_Q2dgg",
+  authDomain: "axokit-crm-ecoles-e56ab.firebaseapp.com",
+  projectId: "axokit-crm-ecoles-e56ab"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const colRef = collection(db, "crm_" + BASE_ID.toLowerCase());
+
+/* ===== DATA ===== */
+let ALL=[], EDIT_ID=null;
+
+/* ===== LIVE ===== */
+onSnapshot(colRef, snap=>{
+  ALL = snap.docs.map(d=>({id:d.id,...d.data()}));
+  render();
+});
+
+/* ===== RENDER ===== */
+function render(){
+  const tb=document.getElementById("tbody");
+  document.getElementById("count").textContent = ALL.length;
+  if(!ALL.length){ tb.innerHTML=`<tr><td colspan="13">Vide</td></tr>`; return; }
+  tb.innerHTML = ALL.map(x=>`
+    <tr>
+      <td><input type="checkbox" data-id="${x.id}"></td>
+      <td>${x.nom||""}</td>
+      <td>${x.prenom||""}</td>
+      <td>${x.adresse||""}</td>
+      <td>${x.fixe||""}</td>
+      <td>${x.mobile||""}</td>
+      <td>${x.rdv_le||""}</td>
+      <td>${x.a_rappeler_le||""}</td>
+      <td>${x.statut||""}</td>
+      <td>${x.reponse1||""}</td>
+      <td>${x.reponse2||""}</td>
+      <td>${x.commentaire||""}</td>
+      <td>
+        <button onclick="edit('${x.id}')"></button>
+        <button onclick="del('${x.id}')"></button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+/* ===== CRUD ===== */
+window.openForm=()=>{ EDIT_ID=null; document.getElementById("formCard").classList.remove("hidden"); };
+window.closeForm=()=>document.getElementById("formCard").classList.add("hidden");
+
+window.edit=id=>{
+  const x=ALL.find(a=>a.id===id);
+  EDIT_ID=id;
+  f_nom.value=x.nom||""; f_prenom.value=x.prenom||""; f_adresse.value=x.adresse||"";
+  f_fixe.value=x.fixe||""; f_mobile.value=x.mobile||""; f_rdv.value=x.rdv_le||"";
+  f_rappeler.value=x.a_rappeler_le||""; f_statut.value=x.statut||"";
+  f_r1.value=x.reponse1||""; f_r2.value=x.reponse2||""; f_comment.value=x.commentaire||"";
+  document.getElementById("formCard").classList.remove("hidden");
+};
+
+window.save=async()=>{
+  const obj={
+    nom:f_nom.value, prenom:f_prenom.value, adresse:f_adresse.value,
+    fixe:f_fixe.value, mobile:f_mobile.value,
+    rdv_le:f_rdv.value, a_rappeler_le:f_rappeler.value,
+    statut:f_statut.value, reponse1:f_r1.value, reponse2:f_r2.value,
+    commentaire:f_comment.value, updatedAt:serverTimestamp()
+  };
+  if(EDIT_ID) await updateDoc(doc(db,colRef.id,EDIT_ID),obj);
+  else await addDoc(colRef,{...obj,createdAt:serverTimestamp()});
+  closeForm();
+};
+
+window.del=async id=>{ if(confirm("Supprimer ?")) await deleteDoc(doc(db,colRef.id,id)); };
+
+window.deleteSelected=async()=>{
+  const ids=[...document.querySelectorAll('tbody input:checked')].map(c=>c.dataset.id);
+  if(!ids.length) return;
+  if(!confirm("Supprimer sélection ?")) return;
+  for(const id of ids) await deleteDoc(doc(db,colRef.id,id));
+};
+
+window.deleteAll=async()=>{
+  const pass=prompt("Mot de passe admin");
+  if(pass!=="admin2026") return;
+  const snap=await getDocs(query(colRef,limit(500)));
+  for(const d of snap.docs) await deleteDoc(doc(db,colRef.id,d.id));
+  alert("Lot supprimé (relancer si besoin)");
+};
+
+/* ===== EXPORT ===== */
+window.exportCSV=()=>{
+  let csv="nom;prenom;adresse;fixe;mobile;rdv_le;a_rappeler_le;statut;reponse1;reponse2;commentaire\n";
+  ALL.forEach(x=>{
+    csv += [
+      x.nom,x.prenom,x.adresse,x.fixe,x.mobile,x.rdv_le,x.a_rappeler_le,
+      x.statut,x.reponse1,x.reponse2,x.commentaire
+    ].map(v=>`"${(v||"").replace(/"/g,'""')}"`).join(";")+"\n";
+  });
+  const blob=new Blob([csv],{type:"text/csv"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="export_"+BASE_ID+".csv";
+  a.click();
+};
+
+/* ===== IMPORT (MAPPING SIMPLE) ===== */
+let LINES=[], HEADERS=[], ROWS=[], MAP={};
+
+window.toggleImport=()=>document.getElementById("importCard").classList.toggle("hidden");
+
+window.prepareImport=async()=>{
+  const f=document.getElementById("file").files[0];
+  if(!f) return;
+  const txt=await f.text();
+  LINES=txt.replace(/\r/g,"").split("\n").filter(l=>l.trim());
+  HEADERS=LINES[0].split(/[;,]/);
+  ROWS=LINES.slice(1);
+  const fields=["nom","prenom","adresse","fixe","mobile","rdv_le","a_rappeler_le","statut","reponse1","reponse2","commentaire"];
+  const m=document.getElementById("mapping");
+  m.innerHTML="";
+  fields.forEach(f=>{
+    const s=document.createElement("select");
+    s.dataset.f=f;
+    s.innerHTML=`<option value="">-- ${f} --</option>`+HEADERS.map((h,i)=>`<option value="${i}">${h}</option>`).join("");
+    m.appendChild(s);
+  });
+};
+
+window.validateImport=async()=>{
+  MAP={};
+  document.querySelectorAll('#mapping select').forEach(s=>{
+    if(s.value!=="") MAP[s.dataset.f]=parseInt(s.value);
+  });
+  let i=0, batch=parseInt(document.getElementById("batch").value)||500;
+  async function run(){
+    for(let j=0;j<batch && i<ROWS.length;j++,i++){
+      const p=ROWS[i].split(/[;,]/);
+      const o={}; for(const k in MAP) o[k]=p[MAP[k]]||"";
+      o.createdAt=serverTimestamp();
+      await addDoc(colRef,o);
+    }
+    document.getElementById("progress").textContent=`Import ${i}/${ROWS.length}`;
+    if(i<ROWS.length) setTimeout(run,100);
+  }
+  run();
+};
+</script>
+
+</body>
+</html>
